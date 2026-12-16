@@ -203,11 +203,16 @@ Servidor disponible en: `http://localhost:5173`
 
 Las variables principales se configuran en `docker-compose.yaml` y pueden sobrescribirse con un archivo `.env` en la raíz del proyecto.
 
+`example.env` define trece variables, cada una una sola vez: `COMPOSE_PROJECT_NAME`, `NETWORK_NAME`, `SECRET_KEY`, `DB_USER`, `DB_PASS`, `DB_NAME`, `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`, `MINIO_BUCKET_NAME`, `MINIO_PUBLIC_URL`, `MINIO_URL`, `BACKEND_URL` y `ORIGIN`.
+
+`ORIGIN` y `MINIO_PUBLIC_URL` son URLs públicas: el navegador tiene que poder abrirlas. No usan el hostname interno de un servicio (`minio`, `backend-api`, `backend-worker`, `db`, `frontend`). `MINIO_URL`, `MINIO_ENDPOINT_URL` y `BACKEND_URL` sí usan ese hostname, porque las leen los contenedores. Compose conserva la última asignación del archivo, así que una copia posterior reemplaza a la primera.
+
 Variables clave:
 - `SECRET_KEY`: Clave secreta para JWT (cambiar en producción)
 - `DB_*`: Configuración de PostgreSQL
-- `MINIO_*`: Configuración de MinIO
-- `CORS_ALLOWED_ORIGINS`: Orígenes permitidos para CORS
+- `MINIO_PUBLIC_URL`: URL pública de MinIO, la que firma las subidas
+- `MINIO_URL` y `MINIO_ENDPOINT_URL`: URLs internas de MinIO
+- `CORS_ALLOWED_ORIGINS`: Orígenes del navegador permitidos para CORS
 
 ### Para desarrollo local
 
