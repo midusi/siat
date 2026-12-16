@@ -86,6 +86,7 @@ class Inference:
     url_video_processed: str
     inferred_at: datetime
     id: int | None = None
+    url_camera_motion: str | None = None
 
 
 @dataclass
@@ -102,3 +103,4 @@ class Task:
     status_history: list[TaskStatusHistory] = field(default_factory=list)
     current_status_id: str | None = None
     current_status_name: str | None = None
+    progress: int = 0

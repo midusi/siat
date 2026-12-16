@@ -64,6 +64,7 @@ class Task(Base):
     created_at = Column(DateTime, nullable=False)
     video_id = Column(Integer, ForeignKey("video.id"), nullable=False)
     locality_id = Column(Integer, ForeignKey("locality.id"), nullable=False)
+    progress = Column(Integer, nullable=False, default=0, server_default="0")
     
     video = relationship("Video")
     locality = relationship("Locality")
@@ -111,6 +112,7 @@ class Inference(Base):
     transition_determined = Column(JSON, nullable=False)
     url_data_obj_history = Column(String, nullable=False)
     url_video_processed = Column(String, nullable=False)
+    url_camera_motion = Column(String, nullable=True)
     inferred_at = Column(DateTime, nullable=False)
-    
+
     task = relationship("Task", back_populates="inference")

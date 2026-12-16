@@ -83,6 +83,7 @@ def inference_to_domain(orm: m.Inference | None) -> d.Inference | None:
         transition_determined=orm.transition_determined,
         url_data_obj_history=orm.url_data_obj_history,
         url_video_processed=orm.url_video_processed,
+        url_camera_motion=getattr(orm, "url_camera_motion", None),
         inferred_at=orm.inferred_at,
     )
 
@@ -94,6 +95,7 @@ def apply_inference(orm: m.Inference, domain: d.Inference) -> None:
     orm.transition_determined = domain.transition_determined
     orm.url_data_obj_history = domain.url_data_obj_history
     orm.url_video_processed = domain.url_video_processed
+    orm.url_camera_motion = domain.url_camera_motion
     orm.inferred_at = domain.inferred_at
 
 
@@ -149,6 +151,7 @@ def task_to_domain(orm: m.Task) -> d.Task:
         status_history=[history_to_domain(h) for h in history],
         current_status_id=current.status_id if current else None,
         current_status_name=current.task_status.name if current and getattr(current, "task_status", None) else None,
+        progress=orm.progress or 0,
     )
 
 
@@ -158,3 +161,4 @@ def apply_task(orm: m.Task, domain: d.Task) -> None:
     orm.created_at = domain.created_at
     orm.video_id = domain.video_id
     orm.locality_id = domain.locality_id
+    orm.progress = domain.progress
