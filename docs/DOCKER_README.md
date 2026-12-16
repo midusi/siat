@@ -233,6 +233,8 @@ Principales variables configurables en `docker-compose.yaml`:
 - `MINIO_URL`: URL interna de MinIO
 - `ORIGIN`: URL pública del frontend
 
+`ORIGIN` y `MINIO_PUBLIC_URL` las abre el navegador. No usan un hostname interno (`minio`, `backend-api`, `db`, `frontend`). En `example.env` cada una de las trece variables del stack aparece una sola vez: Compose se queda con la última asignación.
+
 ## Producción
 
 Para deployment en producción:
