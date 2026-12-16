@@ -203,6 +203,8 @@ Servidor disponible en: `http://localhost:5173`
 
 Las variables principales se configuran en `docker-compose.yaml` y pueden sobrescribirse con un archivo `.env` en la raíz del proyecto.
 
+Las claves no quedan en el código ni fijas en el compose: `SECRET_KEY`, `ADMIN_PASSWORD` y las credenciales de la base y de MinIO se leen del entorno. El compose solo trae el valor de desarrollo cuando la variable no está.
+
 `example.env` define trece variables, cada una una sola vez: `COMPOSE_PROJECT_NAME`, `NETWORK_NAME`, `SECRET_KEY`, `DB_USER`, `DB_PASS`, `DB_NAME`, `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`, `MINIO_BUCKET_NAME`, `MINIO_PUBLIC_URL`, `MINIO_URL`, `BACKEND_URL` y `ORIGIN`.
 
 `ORIGIN` y `MINIO_PUBLIC_URL` son URLs públicas: el navegador tiene que poder abrirlas. No usan el hostname interno de un servicio (`minio`, `backend-api`, `backend-worker`, `db`, `frontend`). `MINIO_URL`, `MINIO_ENDPOINT_URL` y `BACKEND_URL` sí usan ese hostname, porque las leen los contenedores. Compose conserva la última asignación del archivo, así que una copia posterior reemplaza a la primera.

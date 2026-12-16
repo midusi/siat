@@ -1,3 +1,5 @@
+import os
+
 import pandas as pd
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -69,6 +71,11 @@ def seed_static_data():
 
 
 def seed_admin_user():
+    password = os.getenv("ADMIN_PASSWORD")
+    if not password:
+        print("ADMIN_PASSWORD no está definida; no se crea el usuario admin")
+        return
+
     from app.db import SessionLocal
     db = SessionLocal()
     try:
@@ -76,7 +83,7 @@ def seed_admin_user():
         if not admin:
             admin = User(
                 username="admin",
-                password=pwd.hash("admin"),  # cambiar en prod
+                password=pwd.hash(password),
                 email="admin@example.com",
                 first_name="Admin",
                 last_name="User",
@@ -85,7 +92,7 @@ def seed_admin_user():
             )
             db.add(admin)
             db.commit()
-            print("✔ Usuario admin creado (username=admin, password=admin)")
+            print("✔ Usuario admin creado (username=admin)")
         else:
             print("🔁 Usuario admin ya existe")
     finally:

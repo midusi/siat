@@ -6,6 +6,7 @@ from typing import Optional
 
 from fastapi import UploadFile
 
+from app.config import reject_internal_public_url
 from app.domain.exceptions import StorageError, StorageNotFound
 
 
@@ -18,6 +19,7 @@ class MinioObjectStorage:
 
         self.endpoint_url = os.getenv("MINIO_ENDPOINT_URL")
         self.public_endpoint_url = os.getenv("MINIO_PUBLIC_URL")
+        reject_internal_public_url(self.public_endpoint_url, "MINIO_PUBLIC_URL")
         access_key = os.getenv("MINIO_ROOT_USER")
         access_secret = os.getenv("MINIO_ROOT_PASSWORD")
         self._s3_client = boto3.client(

@@ -1,13 +1,36 @@
 import os
 from datetime import timedelta
+from urllib.parse import urlparse
+
 from sqlalchemy.engine import URL
+
+INTERNAL_SERVICE_HOSTS = frozenset(
+    {"minio", "backend-api", "backend-worker", "db", "frontend"}
+)
+
+
+def read_secret_key() -> str:
+    value = os.getenv("SECRET_KEY")
+    if not value:
+        raise RuntimeError("SECRET_KEY is not set")
+    return value
+
+
+def reject_internal_public_url(url: str | None, name: str) -> None:
+    if not url:
+        return
+    host = urlparse(url).hostname
+    if host in INTERNAL_SERVICE_HOSTS:
+        raise RuntimeError(
+            f"{name} is a public URL and must not use the internal hostname {host}"
+        )
 #from dotenv import load_dotenv
 
 # Carga variables de entorno desde backend/.env si existe
 #load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), "..", ".env"))
 
 # JWT
-SECRET_KEY: str = os.getenv("SECRET_KEY", "change-this-secret")
+SECRET_KEY: str = read_secret_key()
 ALGORITHM: str = os.getenv("JWT_ALGORITHM", "HS256")
 ACCESS_TOKEN_EXPIRES_MIN: int = int(os.getenv("ACCESS_TOKEN_EXPIRES_MIN", "60"))
 REFRESH_TOKEN_EXPIRES_DAYS: int = int(os.getenv("REFRESH_TOKEN_EXPIRES_DAYS", "7"))
