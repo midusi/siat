@@ -152,6 +152,7 @@ def task_to_domain(orm: m.Task) -> d.Task:
         current_status_id=current.status_id if current else None,
         current_status_name=current.task_status.name if current and getattr(current, "task_status", None) else None,
         progress=orm.progress or 0,
+        processing_error=orm.processing_error,
     )
 
 
@@ -162,3 +163,4 @@ def apply_task(orm: m.Task, domain: d.Task) -> None:
     orm.video_id = domain.video_id
     orm.locality_id = domain.locality_id
     orm.progress = domain.progress
+    orm.processing_error = domain.processing_error

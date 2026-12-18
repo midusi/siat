@@ -138,7 +138,18 @@
 										{/if}
 									</div>
 								</td>
-								<td class="p-3">{task.detalle}</td>
+								<td class="p-3">
+									<div class="flex max-w-xs flex-col gap-1">
+										<span>{task.detalle}</span>
+										{#if task.motivoFallo}
+											<details class="text-xs text-red-100">
+												<summary class="cursor-pointer text-red-200">Ver motivo</summary>
+												<pre
+													class="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-md bg-black/30 p-2 text-[11px] leading-4">{task.motivoFallo}</pre>
+											</details>
+										{/if}
+									</div>
+								</td>
 								<td class="p-3">
 									<div class="flex gap-2">
 										{#each task.acciones as accion (accion)}

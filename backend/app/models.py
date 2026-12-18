@@ -65,6 +65,7 @@ class Task(Base):
     video_id = Column(Integer, ForeignKey("video.id"), nullable=False)
     locality_id = Column(Integer, ForeignKey("locality.id"), nullable=False)
     progress = Column(Integer, nullable=False, default=0, server_default="0")
+    processing_error = Column(Text, nullable=True)
     
     video = relationship("Video")
     locality = relationship("Locality")

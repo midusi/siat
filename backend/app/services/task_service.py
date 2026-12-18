@@ -19,6 +19,7 @@ from app.enums.road_direction import RoadDirection
 from app.ports.storage import ObjectStorage
 from app.ports.uow import UnitOfWork
 from app.adapters.wiring import build_object_storage
+from app.services.processing_failure import MAX_PROCESSING_ERROR_CHARS
 from app.services.task_upload import (
     cancel_multipart_upload,
     finish_multipart_upload,
@@ -87,6 +88,7 @@ class TaskService:
             "date": task.date,
             "created_at": task.created_at.isoformat(),
             "progress": task.progress,
+            "processing_error": task.processing_error,
         })
 
     def _require_task(self, task_id: int) -> Task:
@@ -691,6 +693,21 @@ class TaskService:
         else:
             self.uow.flush()
         return value
+
+    def set_processing_error(
+        self, task_id: int, error: str | None, commit: bool = False
+    ) -> str | None:
+        task = self._require_task(task_id)
+        if error is None:
+            task.processing_error = None
+        else:
+            text = error.strip()
+            task.processing_error = text[:MAX_PROCESSING_ERROR_CHARS] if text else None
+        if commit:
+            self.uow.commit()
+        else:
+            self.uow.flush()
+        return task.processing_error
 
     def update_task_status(self, task_id: int, status_id: str, commit: bool = False):
         task = self._require_task(task_id)

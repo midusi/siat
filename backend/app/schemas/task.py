@@ -28,6 +28,7 @@ class TaskResponse(BaseModel):
     date: datetime
     created_at: datetime
     progress: int = 0
+    processing_error: str | None = None
     model_config = ConfigDict(from_attributes=True)
     
 class RoadPolygon(BaseModel):

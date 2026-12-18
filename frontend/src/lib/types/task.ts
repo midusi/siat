@@ -37,6 +37,7 @@ export type TaskResponse = {
 	date: string | Date;
 	created_at: string;
 	progress?: number;
+	processing_error?: string | null;
 };
 
 export type TaskRow = {
@@ -49,6 +50,7 @@ export type TaskRow = {
 	estadoBadgeClass: string;
 	detalle: string;
 	progreso: number;
+	motivoFallo: string | null;
 	acciones: Array<ActionType>;
 };
 
