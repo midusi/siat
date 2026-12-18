@@ -9,6 +9,7 @@ import typer
 
 from app.services.dependencies import get_task_service, get_bucket_service, get_inference_service
 from app.services.process_progress import tail_progress
+from app.services.processing_failure import summarize_processing_failure
 from app.db import get_db_session
 from app.adapters.wiring import build_uow
 
@@ -24,6 +25,14 @@ def notify_backend(task_id: int, status: str, progress: int | None = None):
         typer.echo(f"Notificación enviada al backend: Tarea {task_id} -> {status}{detail}")
     except Exception as e:
         typer.echo(f"Error notificando al backend: {e}")
+
+
+def _restore_ready_with_error(task_service, task_id: int, message: str) -> None:
+    typer.echo("Revirtiendo estado de tarea a READY_TO_PROCESS...")
+    task_service.update_task_status(task_id, "READY_TO_PROCESS", commit=True)
+    task_service.set_progress(task_id, 0, commit=True)
+    task_service.set_processing_error(task_id, message, commit=True)
+    notify_backend(task_id, "READY_TO_PROCESS", progress=0)
 
 # Crea una instancia de Typer para tu aplicación CLI
 app = typer.Typer(
@@ -91,6 +100,7 @@ def process_next_task() -> bool:
             typer.echo("Cambiando estado de tarea a PROCESSING...")
             task_service.update_task_status(task_to_process.id, "PROCESSING", commit=True)
             task_service.set_progress(task_to_process.id, 0, commit=True)
+            task_service.set_processing_error(task_to_process.id, None, commit=True)
             notify_backend(task_to_process.id, "PROCESSING", progress=0)
             last_progress = 0
             
@@ -268,6 +278,7 @@ def process_next_task() -> bool:
             
             # Paso 8: Cambiar estado de tarea a PROCESSED
             task_service.set_progress(task_to_process.id, 100)
+            task_service.set_processing_error(task_to_process.id, None)
             task_service.update_task_status(task_to_process.id, "PROCESSED")
             
             uow.commit()
@@ -287,9 +298,15 @@ def process_next_task() -> bool:
             
             # Revertir estado a READY_TO_PROCESS
             try:
-                typer.echo("Revirtiendo estado de tarea a READY_TO_PROCESS...")
-                task_service.update_task_status(task_to_process.id, "READY_TO_PROCESS", commit=True)
-                task_service.set_progress(task_to_process.id, 0, commit=True)
+                _restore_ready_with_error(
+                    task_service,
+                    task_to_process.id,
+                    summarize_processing_failure(
+                        e.stdout,
+                        e.stderr,
+                        returncode=e.returncode,
+                    ),
+                )
             except Exception as ex:
                 typer.echo(f"Error al revertir estado: {ex}")
 
@@ -308,9 +325,11 @@ def process_next_task() -> bool:
             
             # Revertir estado a READY_TO_PROCESS
             try:
-                typer.echo("Revirtiendo estado de tarea a READY_TO_PROCESS...")
-                task_service.update_task_status(task_to_process.id, "READY_TO_PROCESS", commit=True)
-                task_service.set_progress(task_to_process.id, 0, commit=True)
+                _restore_ready_with_error(
+                    task_service,
+                    task_to_process.id,
+                    summarize_processing_failure("", "", fallback=str(e)),
+                )
             except Exception as ex:
                 typer.echo(f"Error al revertir estado: {ex}")
 
@@ -324,9 +343,11 @@ def process_next_task() -> bool:
             
             # Revertir estado a READY_TO_PROCESS
             try:
-                typer.echo("Revirtiendo estado de tarea a READY_TO_PROCESS...")
-                task_service.update_task_status(task_to_process.id, "READY_TO_PROCESS", commit=True)
-                task_service.set_progress(task_to_process.id, 0, commit=True)
+                _restore_ready_with_error(
+                    task_service,
+                    task_to_process.id,
+                    summarize_processing_failure("", "", fallback=str(e)),
+                )
             except Exception as ex:
                 typer.echo(f"Error al revertir estado: {ex}")
             return False

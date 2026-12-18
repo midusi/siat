@@ -104,3 +104,4 @@ class Task:
     current_status_id: str | None = None
     current_status_name: str | None = None
     progress: int = 0
+    processing_error: str | None = None

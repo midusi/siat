@@ -77,6 +77,7 @@ const toTaskRow = (task: TaskResponse): TaskRow => {
 		estadoBadgeClass: meta.badgeClass,
 		detalle: formatDuration(task.duration),
 		progreso: task.progress ?? 0,
+		motivoFallo: task.processing_error?.trim() ? task.processing_error : null,
 		acciones: meta.actions
 	};
 };

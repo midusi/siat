@@ -180,6 +180,7 @@ class SqlTaskRepository(_Repo):
             video_id=task.video_id,
             locality_id=task.locality_id,
             progress=task.progress,
+            processing_error=task.processing_error,
         )
         self.session.add(orm)
         return self._track(task, orm)

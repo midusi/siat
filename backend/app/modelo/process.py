@@ -25,6 +25,16 @@ _mc_mod = _ilu.module_from_spec(_mc_spec)  # type: ignore[arg-type]
 _mc_spec.loader.exec_module(_mc_mod)  # type: ignore[union-attr]
 MotionCompensator = _mc_mod.MotionCompensator
 
+_vc_spec = _ilu.spec_from_file_location(
+    "video_completeness", _pl.Path(__file__).parent / "video_completeness.py"
+)
+_vc_mod = _ilu.module_from_spec(_vc_spec)  # type: ignore[arg-type]
+_vc_spec.loader.exec_module(_vc_mod)  # type: ignore[union-attr]
+probe_video = _vc_mod.probe_video
+processing_is_complete = _vc_mod.processing_is_complete
+expected_frame_count = _vc_mod.expected_frame_count
+select_output_fps = _vc_mod.select_output_fps
+
 # Camera motion compensation: on by default, can be disabled via env var.
 _COMPENSATION_ENABLED: bool = os.getenv("CAMERA_MOTION_COMPENSATION", "true").lower() not in ("0", "false", "no")
 _COMPENSATION_SCALE: float = float(os.getenv("CAMERA_MOTION_SCALE", "0.5"))
@@ -663,13 +673,23 @@ class ObjectTracker:
         cap = cv2.VideoCapture(video_path)
 
         if not cap.isOpened():
-            print(f"Error: No se pudo abrir el video en {video_path}")
-            return
+            raise RuntimeError(f"No se pudo abrir el video en {video_path}")
 
-        w, h, fps = (int(cap.get(x)) for x in (cv2.CAP_PROP_FRAME_WIDTH, cv2.CAP_PROP_FRAME_HEIGHT, cv2.CAP_PROP_FPS))
+        w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+        h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        opencv_fps = float(cap.get(cv2.CAP_PROP_FPS) or 0)
+        probed = probe_video(video_path)
+        fps = select_output_fps(probed["fps"], opencv_fps)
+        expected_frames = expected_frame_count(probed["duration_seconds"], fps)
+        print(
+            f"Video de entrada: {probed['size_bytes']} bytes, "
+            f"duración {probed['duration_seconds']}s, fps {fps}, "
+            f"frames esperados {expected_frames}"
+        )
 
-        # Intentar obtener el número total de frames para el progreso
-        total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+        # El conteo de OpenCV puede quedar corto. Si hay duración, el progreso
+        # usa duración × fps. Si no, se usa el conteo de OpenCV.
+        total_frames = expected_frames if expected_frames else int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
         frames_to_process = total_frames
         if max_frames is not None:
             frames_to_process = min(total_frames if total_frames > 0 else float('inf'), max_frames)
@@ -694,8 +714,7 @@ class ObjectTracker:
         writer = None
         if output_video_path:
             os.makedirs(os.path.dirname(output_video_path) or ".", exist_ok=True)
-            # FPS de respaldo: algunos contenedores reportan 0.
-            out_fps = fps if fps and fps > 0 else 25
+            out_fps = fps
             writer = subprocess.Popen(
                 [
                     imageio_ffmpeg.get_ffmpeg_exe(),
@@ -716,6 +735,7 @@ class ObjectTracker:
 
         last_reported_percentage = -1
         success = True
+        stopped_intentionally = False
         while cap.isOpened():
             success, frame = cap.read()
 
@@ -745,6 +765,7 @@ class ObjectTracker:
             # Si se especificó un número máximo de frames, detenerse al alcanzarlo
             if max_frames is not None and act_frame > max_frames:
                 print(f"\nAlcanzado el número máximo de frames ({max_frames}). Deteniendo.")
+                stopped_intentionally = True
                 break
 
             # Realizar seguimiento de objetos
@@ -792,12 +813,13 @@ class ObjectTracker:
                 # Salir si se presiona 'q' (solo si la ventana de video está activa)
                 if cv2.waitKey(1) & 0xFF == ord("q"):
                     print("\nTecla 'q' presionada. Deteniendo.")
+                    stopped_intentionally = True
                     break
         # Asegurarse de una nueva línea al final del progreso
         if progress_enabled:
             # El -1 en act_frame es porque act_frame se incrementa antes de la verificación de fin de video
             # Si el bucle termina por "not success", act_frame ya está un paso más allá del último frame válido.
-            sys.stdout.write(f"\rProgreso: 100% completado ({act_frame-1 if not success else act_frame}/{frames_to_process} frames)\n")
+            sys.stdout.write(f"\rProgreso: 100% completado ({act_frame}/{frames_to_process} frames)\n")
             sys.stdout.flush()
         else:
             print("\n")  # Nueva línea después de los puntos de progreso si no se usó el progreso porcentual
@@ -813,6 +835,23 @@ class ObjectTracker:
                 raise RuntimeError(
                     f"ffmpeg terminó con código {writer.returncode} al escribir {output_video_path}."
                 )
+
+        print(
+            f"Frames leídos: {act_frame}. "
+            f"Esperados: {expected_frames}. "
+            f"Duración: {probed['duration_seconds']}s. "
+            f"FPS: {fps}. "
+            f"Tamaño: {probed['size_bytes']} bytes."
+        )
+        if (
+            not stopped_intentionally
+            and not processing_is_complete(act_frame, probed["duration_seconds"], fps)
+        ):
+            raise RuntimeError(
+                f"El video se cortó antes de terminar: se leyeron {act_frame} frames "
+                f"y se esperaban {expected_frames} "
+                f"({probed['duration_seconds']}s a {fps} fps, {probed['size_bytes']} bytes)."
+            )
 
         # Destruir ventanas SOLO si se mostraron
         if display_video:
