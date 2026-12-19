@@ -8,15 +8,20 @@ import httpx
 import typer
 
 from app.services.dependencies import get_task_service, get_bucket_service, get_inference_service
+from app.services.process_progress import tail_progress
 from app.db import get_db_session
 from app.adapters.wiring import build_uow
 
-def notify_backend(task_id: int, status: str):
+def notify_backend(task_id: int, status: str, progress: int | None = None):
     try:
         # La URL del backend-api dentro de la red de Docker
         url = "http://backend-api:8000/internal/notify"
-        httpx.post(url, json={"task_id": task_id, "status": status}, timeout=10.0)
-        typer.echo(f"Notificación enviada al backend: Tarea {task_id} -> {status}")
+        payload = {"task_id": task_id, "status": status}
+        if progress is not None:
+            payload["progress"] = progress
+        httpx.post(url, json=payload, timeout=10.0)
+        detail = f" {progress}%" if progress is not None else ""
+        typer.echo(f"Notificación enviada al backend: Tarea {task_id} -> {status}{detail}")
     except Exception as e:
         typer.echo(f"Error notificando al backend: {e}")
 
@@ -85,7 +90,9 @@ def process_next_task() -> bool:
         try:
             typer.echo("Cambiando estado de tarea a PROCESSING...")
             task_service.update_task_status(task_to_process.id, "PROCESSING", commit=True)
-            notify_backend(task_to_process.id, "PROCESSING")
+            task_service.set_progress(task_to_process.id, 0, commit=True)
+            notify_backend(task_to_process.id, "PROCESSING", progress=0)
+            last_progress = 0
             
             # Paso 5: Construir y ejecutar el comando
             path_modelo = Path(__file__).resolve().parent.parent / "modelo"
@@ -154,6 +161,12 @@ def process_next_task() -> bool:
                             process.kill()
                         cancelled = True
                         break
+
+                    current_progress = tail_progress(stdout_path)
+                    if current_progress is not None and current_progress != last_progress:
+                        task_service.set_progress(task_to_process.id, current_progress, commit=True)
+                        notify_backend(task_to_process.id, "PROCESSING", progress=current_progress)
+                        last_progress = current_progress
                     
                     time.sleep(2)
                 
@@ -226,7 +239,22 @@ def process_next_task() -> bool:
             local_processed_video_path = os.path.join(output_dir, f"processed{input_ext}")
             with open(local_processed_video_path, 'rb') as f:
                 bucket_service.upload(f, object_name=bucket_video_path, content_type="video/mp4")
-            
+
+            # Subir camera_motion.json al bucket (solo si existe — puede estar ausente
+            # si la compensación estaba desactivada o si fue un procesamiento antiguo).
+            local_camera_motion_path = os.path.join(output_dir, "camera_motion.json")
+            bucket_camera_motion_path = f"task/{task_to_process.id}/{hash_value}_camera_motion.json"
+            url_camera_motion: str | None = None
+            if os.path.exists(local_camera_motion_path):
+                typer.echo("Subiendo camera_motion.json al bucket...")
+                with open(local_camera_motion_path, 'rb') as f:
+                    bucket_service.upload(
+                        f,
+                        object_name=bucket_camera_motion_path,
+                        content_type="application/json",
+                    )
+                url_camera_motion = bucket_camera_motion_path
+
             # Paso 7: Crear el objeto de inferencia
             inference = inference_service.create_inference(
                 task_id=task_to_process.id,
@@ -234,14 +262,16 @@ def process_next_task() -> bool:
                 transition_undetermined=undetermined_content,
                 transition_determined=determined_content,
                 url_data_obj_history=bucket_data_obj_history_path,
-                url_video_processed=bucket_video_path
+                url_video_processed=bucket_video_path,
+                url_camera_motion=url_camera_motion,
             )
             
             # Paso 8: Cambiar estado de tarea a PROCESSED
+            task_service.set_progress(task_to_process.id, 100)
             task_service.update_task_status(task_to_process.id, "PROCESSED")
             
             uow.commit()
-            notify_backend(task_to_process.id, "PROCESSED")
+            notify_backend(task_to_process.id, "PROCESSED", progress=100)
             
             # Mostrar resultados
             typer.echo("\n--- Salida del script process.py ---")
@@ -259,6 +289,7 @@ def process_next_task() -> bool:
             try:
                 typer.echo("Revirtiendo estado de tarea a READY_TO_PROCESS...")
                 task_service.update_task_status(task_to_process.id, "READY_TO_PROCESS", commit=True)
+                task_service.set_progress(task_to_process.id, 0, commit=True)
             except Exception as ex:
                 typer.echo(f"Error al revertir estado: {ex}")
 
@@ -279,6 +310,7 @@ def process_next_task() -> bool:
             try:
                 typer.echo("Revirtiendo estado de tarea a READY_TO_PROCESS...")
                 task_service.update_task_status(task_to_process.id, "READY_TO_PROCESS", commit=True)
+                task_service.set_progress(task_to_process.id, 0, commit=True)
             except Exception as ex:
                 typer.echo(f"Error al revertir estado: {ex}")
 
@@ -294,6 +326,7 @@ def process_next_task() -> bool:
             try:
                 typer.echo("Revirtiendo estado de tarea a READY_TO_PROCESS...")
                 task_service.update_task_status(task_to_process.id, "READY_TO_PROCESS", commit=True)
+                task_service.set_progress(task_to_process.id, 0, commit=True)
             except Exception as ex:
                 typer.echo(f"Error al revertir estado: {ex}")
             return False
